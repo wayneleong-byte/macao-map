@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>澳門 · MACAO｜第一版互動地圖</title>
+  <link rel="stylesheet"
+        href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
+        onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'">
+  <style>
+    :root {
+      --land: #F2EEE5;
+      --ink: #1A1A1A;
+      --sea: #438594;
+      --glow: #52B5BE;
+      --hair: rgba(26, 26, 26, .16);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+    body {
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei",
+                   "Source Han Sans TC", "Heiti TC", sans-serif;
+      color: var(--ink);
+      background: var(--land);
+      -webkit-font-smoothing: antialiased;
+    }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+    .card {
+      position: absolute;
+      background: rgba(242, 238, 229, .94);
+      border: 1px solid var(--hair);
+      border-radius: 10px;
+      box-shadow: 0 6px 22px rgba(26, 26, 26, .12);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* 城市名稱 */
+    .title-card { top: 18px; left: 18px; padding: 14px 20px 13px; min-width: 190px; }
+    .title-zh { font-size: 26px; font-weight: 700; letter-spacing: .18em; line-height: 1.1; }
+    .title-en { font-size: 12px; letter-spacing: .34em; color: #57534C; margin-top: 3px; }
+    .title-sub {
+      font-size: 11px; color: #57534C; margin-top: 9px;
+      padding-top: 8px; border-top: 1px solid var(--hair); line-height: 1.5;
+    }
+
+    /* 控制面板 */
+    .controls { top: 18px; right: 18px; width: 218px; padding: 14px 15px 15px; }
+    .controls h2 {
+      margin: 0 0 11px; font-size: 13px; font-weight: 700; letter-spacing: .08em;
+    }
+    .row { display: flex; gap: 8px; }
+    button {
+      font: inherit; font-size: 12px; color: var(--ink); cursor: pointer;
+      background: rgba(255, 255, 255, .55);
+      border: 1px solid var(--hair); border-radius: 6px;
+      padding: 7px 10px; transition: background .15s, border-color .15s;
+    }
+    button:hover { background: #fff; border-color: var(--sea); }
+    button:active { background: #D3ECEA; }
+    .row button { flex: 1; }
+    .wide { display: block; width: 100%; margin-top: 8px; }
+    .slider-row { margin-top: 13px; }
+    .slider-row label {
+      display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;
+    }
+    .slider-row span { color: var(--sea); font-weight: 700; }
+    input[type="range"] { width: 100%; accent-color: var(--sea); cursor: pointer; }
+    .check {
+      display: flex; align-items: center; gap: 7px;
+      font-size: 12px; margin-top: 11px; cursor: pointer;
+    }
+    input[type="checkbox"] { accent-color: var(--sea); cursor: pointer; }
+
+    /* 圖例 */
+    .legend { bottom: 62px; left: 18px; width: 210px; max-height: 52vh; padding: 12px 14px; overflow: auto; }
+    .legend h2 { margin: 0 0 9px; font-size: 12px; letter-spacing: .08em; }
+    .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+    .legend-row { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+    .sw {
+      flex: 0 0 14px; width: 14px; height: 14px; border-radius: 3px;
+      border: 2px solid var(--hair); position: relative; display: inline-block;
+    }
+    .sw.line { background: transparent; border-color: transparent; }
+    .sw.line::after {
+      content: ""; position: absolute; left: -2px; right: -2px; top: 4px;
+      height: 4px; border-radius: 2px; background: var(--line, var(--ink));
+    }
+
+    /* 提示與歸屬 */
+    .hint {
+      position: absolute; bottom: 48px; left: 18px;
+      font-size: 11px; color: #45413B;
+      background: rgba(242, 238, 229, .82); border-radius: 5px;
+      padding: 5px 9px;
+    }
+    #attribution {
+      position: absolute; right: 10px; bottom: 10px; z-index: 5;
+      font-size: 11px; color: var(--ink);
+      background: rgba(242, 238, 229, .92);
+      border: 1px solid var(--hair); border-radius: 4px;
+      padding: 5px 9px; line-height: 1.3;
+    }
+
+    /* 載入／錯誤 */
+    #loading, #fatal {
+      position: absolute; z-index: 20; left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 14px 22px; border-radius: 8px;
+      background: rgba(242, 238, 229, .96);
+      border: 1px solid var(--hair);
+      box-shadow: 0 6px 22px rgba(26, 26, 26, .12);
+      font-size: 13px; text-align: center; max-width: 80vw;
+    }
+    #fatal { color: #8a3b2e; }
+
+    @media (max-width: 640px) {
+      .title-card { top: 10px; left: 10px; padding: 10px 14px; min-width: 0; }
+      .title-zh { font-size: 20px; }
+      .controls { top: 10px; right: 10px; width: 168px; padding: 10px 11px; }
+      .legend { left: 10px; bottom: 76px; width: 176px; }
+      .hint { left: 10px; bottom: 42px; font-size: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="map"></div>
+
+  <div id="loading">載入地圖中…</div>
+  <div id="fatal" hidden></div>
+
+  <header class="card title-card">
+    <div class="title-zh">澳門</div>
+    <div class="title-en">MACAO</div>
+    <div class="title-sub">第一版互動地圖 · OpenFreeMap 矢量瓦片</div>
+  </header>
+
+  <section class="card controls" aria-label="地圖控制">
+    <h2>地圖控制</h2>
+    <div class="row">
+      <button id="zoomIn" type="button">＋ 放大</button>
+      <button id="zoomOut" type="button">－ 縮小</button>
+    </div>
+    <button id="reset" class="wide" type="button">重置視角</button>
+    <div class="slider-row">
+      <label for="pitch">俯仰角 <span id="pitchValue">35°</span></label>
+      <input type="range" id="pitch" min="0" max="70" step="1" value="35">
+    </div>
+    <label class="check"><input type="checkbox" id="poiToggle"> 顯示地標（POI）</label>
+    <label class="check"><input type="checkbox" id="legendToggle"> 顯示圖例</label>
+  </section>
+
+  <section class="card legend" id="legend" aria-label="圖例" hidden>
+    <h2>圖例</h2>
+    <div class="legend-grid" id="legend-body"></div>
+  </section>
+
+  <div class="hint">拖曳平移 · 滾輪縮放 · 右鍵拖曳調整俯仰及方位</div>
+
+  <div id="attribution">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
+          onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js'"></script>
+  <script src="palette.js"></script>
+  <script src="style.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
