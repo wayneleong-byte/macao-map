@@ -321,6 +321,9 @@
     /* 15. 來源歸屬（不顯示內建控制項，改用頁面上精確文字） */
     if (s.sources[SRC]) s.sources[SRC].attribution = ATTRIBUTION;
 
+    /* 預設過渡（MapLibre 5 用 stylesheet.transition） */
+    s.transition = { duration: 700, delay: 0 };
+
     return s;
   }
 
@@ -385,6 +388,580 @@
     document.getElementById('loading').hidden = true;
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* 圖層組定義                                                          */
+  /* ------------------------------------------------------------------ */
+  var GROUP_ORDER = ['terrain', 'water', 'green', 'zones', 'buildings', 'streets'];
+
+  var LAYER_GROUPS = {
+    terrain: [
+      'background', 'landuse_residential', 'landuse_pitch', 'landuse_track',
+      'landuse_cemetery', 'landuse_hospital', 'landuse_school',
+      'landcover_sand', 'landcover_rock', 'landcover_wetland', 'ridge', 'peak'
+    ],
+    water: [
+      'water_sea', 'water_river', 'water_canal', 'water_lake', 'water_generic',
+      'coastglow', 'coast', 'water_body_stroke',
+      'waterway_river', 'waterway_other', 'waterway_tunnel',
+      'waterway_line_label', 'water_name_point_label', 'water_name_line_label'
+    ],
+    green: [
+      'park', 'park_outline', 'landcover_wood', 'landcover_grass', 'landcover_scrub'
+    ],
+    zones: [
+      'landuse_commercial', 'landuse_industrial',
+      'aeroway_fill', 'aeroway_runway', 'aeroway_taxiway'
+    ],
+    buildings: [
+      'building', 'building-3d',
+      'msc-podium', 'msc-volumes', 'msc-label'
+    ],
+    streets: null /* filled dynamically with road/bridge/tunnel/rail ids */
+  };
+
+  /* 分拆垂直堆疊（米）：板厚＋間距，關閉時全部歸零 */
+  var STACK = {
+    terrain:   { base: 0,   top: 35 },
+    water:     { base: 110, top: 145 },
+    green:     { base: 220, top: 255 },
+    zones:     { base: 330, top: 365 },
+    buildings: { base: 440, top: 440 }, /* 建築高度另加 render_height */
+    streets:   { base: 620, top: 655 }
+  };
+  var STACK_GAP_ANIM_MS = 900;
+
+  var BOARD_IDS = {
+    terrain: 'xboard-terrain',
+    water: 'xboard-water',
+    green: 'xboard-green',
+    zones: 'xboard-zones',
+    streets: 'xboard-streets'
+  };
+
+  var state = {
+    group: 'all',
+    deconstruct: false,
+    roadBoardReady: false
+  };
+
+  function collectStreetLayerIds(map) {
+    var ids = [];
+    var style = map.getStyle();
+    if (!style || !style.layers) return ids;
+    style.layers.forEach(function (l) {
+      var id = l.id;
+      if (/^(road|bridge|tunnel)_/.test(id) || id === 'road_area_pattern') ids.push(id);
+    });
+    return ids;
+  }
+
+  function setLayerVisibility(map, id, visible) {
+    if (!map.getLayer(id)) return;
+    map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none');
+  }
+
+  function setLayerOpacity(map, id, opacity) {
+    if (!map.getLayer(id)) return;
+    var layer = map.getLayer(id);
+    var t = layer.type;
+    try {
+      if (t === 'fill') map.setPaintProperty(id, 'fill-opacity', opacity);
+      else if (t === 'line') map.setPaintProperty(id, 'line-opacity', opacity);
+      else if (t === 'fill-extrusion') map.setPaintProperty(id, 'fill-extrusion-opacity', opacity);
+      else if (t === 'circle') map.setPaintProperty(id, 'circle-opacity', opacity);
+      else if (t === 'symbol') {
+        map.setPaintProperty(id, 'text-opacity', opacity);
+        map.setPaintProperty(id, 'icon-opacity', opacity);
+      } else if (t === 'background') {
+        /* background 無 opacity；略過 */
+      }
+    } catch (e) { /* 某些屬性未必存在 */ }
+  }
+
+  function applyGroupFocus(map) {
+    var g = state.group;
+    var streets = LAYER_GROUPS.streets || collectStreetLayerIds(map);
+    LAYER_GROUPS.streets = streets;
+
+    var allIds = [];
+    GROUP_ORDER.forEach(function (key) {
+      (LAYER_GROUPS[key] || []).forEach(function (id) { allIds.push(id); });
+    });
+
+    var flatFade = state.deconstruct ? 0.05 : 1;
+    var streetFade = state.deconstruct ? 0.08 : 1;
+    var isFlat = {
+      park:1, landcover_wood:1, landcover_grass:1, landcover_scrub:1,
+      landcover_sand:1, landcover_rock:1, landcover_wetland:1,
+      landuse_residential:1, landuse_commercial:1, landuse_industrial:1,
+      aeroway_fill:1,
+      water_sea:1, water_river:1, water_canal:1, water_lake:1, water_generic:1
+    };
+
+    function opacityFor(id, full) {
+      if (streets.indexOf(id) >= 0) return streetFade * full;
+      if (isFlat[id]) return flatFade * full;
+      if (id === 'building-3d' || id === 'msc-volumes' || id === 'msc-podium') return 0.85 * full;
+      return full;
+    }
+
+    /* 全部：恢復可見；分拆開啟時平面層保持淡化 */
+    if (g === 'all') {
+      allIds.forEach(function (id) {
+        if (id === 'background') return;
+        setLayerVisibility(map, id, true);
+        setLayerOpacity(map, id, opacityFor(id, 1));
+      });
+      return;
+    }
+
+    /* 單組：該組全顯；地形弱化保留定位；其他組隱藏 */
+    GROUP_ORDER.forEach(function (key) {
+      var ids = LAYER_GROUPS[key] || [];
+      ids.forEach(function (id) {
+        if (id === 'background') return;
+        if (key === g) {
+          setLayerVisibility(map, id, true);
+          setLayerOpacity(map, id, opacityFor(id, 1));
+        } else if (key === 'terrain') {
+          setLayerVisibility(map, id, true);
+          setLayerOpacity(map, id, opacityFor(id, 0.22));
+        } else {
+          setLayerVisibility(map, id, false);
+        }
+      });
+    });
+  }
+
+  /* ---- 道路緩衝板（米制近似；唔用像素 translate） ---- */
+  function destPoint(lon, lat, eastM, northM) {
+    return [
+      lon + eastM / (111320 * Math.cos(lat * Math.PI / 180)),
+      lat + northM / 110540
+    ];
+  }
+
+  function bufferLineString(coords, halfWidthM) {
+    if (!coords || coords.length < 2) return null;
+    var left = [];
+    var right = [];
+    for (var i = 0; i < coords.length - 1; i++) {
+      var a = coords[i];
+      var b = coords[i + 1];
+      var dx = (b[0] - a[0]) * (111320 * Math.cos(a[1] * Math.PI / 180));
+      var dy = (b[1] - a[1]) * 110540;
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = -dy / len;
+      var ny = dx / len;
+      var e = nx * halfWidthM;
+      var n = ny * halfWidthM;
+      if (i === 0) {
+        left.push(destPoint(a[0], a[1], e, n));
+        right.push(destPoint(a[0], a[1], -e, -n));
+      }
+      left.push(destPoint(b[0], b[1], e, n));
+      right.push(destPoint(b[0], b[1], -e, -n));
+    }
+    var ring = left.concat(right.reverse());
+    ring.push(ring[0]);
+    return ring;
+  }
+
+  function buildRoadBoardGeoJSON(map) {
+    var feats = [];
+    var seen = {};
+    var classesOk = {
+      motorway: 9, trunk: 8, primary: 7, secondary: 6, tertiary: 5,
+      minor: 4, street: 4, service: 3, path: 2, track: 2, rail: 4, transit: 4
+    };
+    try {
+      var raw = map.querySourceFeatures(SRC, { sourceLayer: 'transportation' }) || [];
+      raw.forEach(function (f) {
+        if (!f.geometry) return;
+        var cls = (f.properties && f.properties.class) || 'minor';
+        var half = classesOk[cls];
+        if (!half) return;
+        var key = (f.properties && (f.properties.osm_id || f.properties.id)) ||
+          JSON.stringify(f.geometry.coordinates[0]);
+        if (seen[key]) return;
+        seen[key] = 1;
+        var geom = f.geometry;
+        var lines = geom.type === 'LineString' ? [geom.coordinates]
+          : geom.type === 'MultiLineString' ? geom.coordinates : [];
+        lines.forEach(function (line) {
+          if (line.length < 2) return;
+          var ring = bufferLineString(line, half);
+          if (!ring || ring.length < 4) return;
+          feats.push({
+            type: 'Feature',
+            properties: { class: cls },
+            geometry: { type: 'Polygon', coordinates: [ring] }
+          });
+        });
+      });
+    } catch (err) {
+      console.warn('[地圖] 道路板建立失敗：', err);
+    }
+    return { type: 'FeatureCollection', features: feats };
+  }
+
+  function ensureDeconstructBoards(map) {
+    /* 地形／水／綠／區域：由矢量瓦片面狀層擠出板 */
+    var boards = [
+      {
+        id: BOARD_IDS.terrain,
+        sourceLayer: 'landuse',
+        filter: classIn(['residential', 'suburb', 'neighbourhood', 'quarter',
+          'cemetery', 'school', 'hospital', 'pitch', 'track', 'garages']),
+        color: P.land
+      },
+      {
+        id: BOARD_IDS.water,
+        sourceLayer: 'water',
+        filter: null,
+        color: P.waterFill
+      },
+      {
+        id: BOARD_IDS.green,
+        sourceLayer: 'landcover',
+        filter: classIn(['wood', 'forest', 'grass', 'farmland', 'meadow',
+          'garden', 'allotments', 'scrub', 'heath', 'park']),
+        color: P.park.fill
+      },
+      {
+        id: BOARD_IDS.zones,
+        sourceLayer: 'landuse',
+        filter: classIn(['commercial', 'retail', 'industrial', 'railway',
+          'military', 'quarry', 'utilities']),
+        color: P.commercial.fill
+      }
+    ];
+
+    if (!map.getSource('land-plate')) {
+      map.addSource('land-plate', { type: 'geojson', data: 'data/land-plate.geojson' });
+    }
+    if (!map.getLayer('xboard-terrain-plate')) {
+      map.addLayer({
+        id: 'xboard-terrain-plate',
+        type: 'fill-extrusion',
+        source: 'land-plate',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': P.land,
+          'fill-extrusion-opacity': 0.9,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-height': 0
+        }
+      });
+    }
+
+    boards.forEach(function (b) {
+      if (map.getLayer(b.id)) return;
+      var layer = {
+        id: b.id,
+        type: 'fill-extrusion',
+        source: SRC,
+        'source-layer': b.sourceLayer,
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': b.color,
+          'fill-extrusion-opacity': 0.88,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-height': 0
+        }
+      };
+      if (b.filter) layer.filter = b.filter;
+      map.addLayer(layer);
+    });
+
+    /* 綠地板再補 park 源（若有） */
+    if (!map.getLayer('xboard-green-park')) {
+      map.addLayer({
+        id: 'xboard-green-park',
+        type: 'fill-extrusion',
+        source: SRC,
+        'source-layer': 'park',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': P.forest.fill,
+          'fill-extrusion-opacity': 0.88,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-height': 0
+        }
+      });
+    }
+
+    if (!map.getSource('road-boards')) {
+      map.addSource('road-boards', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] }
+      });
+    }
+    if (!map.getLayer(BOARD_IDS.streets)) {
+      map.addLayer({
+        id: BOARD_IDS.streets,
+        type: 'fill-extrusion',
+        source: 'road-boards',
+        layout: { visibility: 'none' },
+        paint: {
+          'fill-extrusion-color': P.roadPrimary,
+          'fill-extrusion-opacity': 0.9,
+          'fill-extrusion-base': 0,
+          'fill-extrusion-height': 0
+        }
+      });
+    }
+  }
+
+  function refreshRoadBoard(map) {
+    var data = buildRoadBoardGeoJSON(map);
+    if (map.getSource('road-boards')) {
+      map.getSource('road-boards').setData(data);
+      state.roadBoardReady = data.features.length > 0;
+    }
+  }
+
+  var _stackAnim = null;
+
+  function setBoardStack(map, on) {
+    var boardKeys = [
+      [BOARD_IDS.terrain, 'terrain'],
+      ['xboard-terrain-plate', 'terrain'],
+      [BOARD_IDS.water, 'water'],
+      [BOARD_IDS.green, 'green'],
+      ['xboard-green-park', 'green'],
+      [BOARD_IDS.zones, 'zones'],
+      [BOARD_IDS.streets, 'streets']
+    ];
+
+    var items = [];
+    boardKeys.forEach(function (pair) {
+      var id = pair[0];
+      var key = pair[1];
+      if (!map.getLayer(id)) return;
+      var s = STACK[key];
+      var fromBase = Number(map.getPaintProperty(id, 'fill-extrusion-base')) || 0;
+      var fromTop = Number(map.getPaintProperty(id, 'fill-extrusion-height')) || 0;
+      items.push({
+        id: id,
+        fromBase: fromBase,
+        fromTop: fromTop,
+        toBase: on ? s.base : 0,
+        toTop: on ? s.top : 0
+      });
+      if (on) map.setLayoutProperty(id, 'visibility', 'visible');
+    });
+
+    var bBaseFrom = 0;
+    var bBaseTo = on ? STACK.buildings.base : 0;
+    /* 讀唔到表達式數值時，由 0／目標起跳 */
+    if (!on) bBaseFrom = STACK.buildings.base;
+
+    function applyBuildingBase(base) {
+      if (map.getLayer('building-3d')) {
+        if (base > 0.5) {
+          map.setPaintProperty('building-3d', 'fill-extrusion-base',
+            ['+', base, ['coalesce', ['get', 'render_min_height'], 0]]);
+          map.setPaintProperty('building-3d', 'fill-extrusion-height',
+            ['+', base, ['coalesce', ['get', 'render_height'], 0]]);
+        } else {
+          map.setPaintProperty('building-3d', 'fill-extrusion-base',
+            ['coalesce', ['get', 'render_min_height'], 0]);
+          map.setPaintProperty('building-3d', 'fill-extrusion-height',
+            ['coalesce', ['get', 'render_height'], 0]);
+        }
+      }
+      ['msc-podium', 'msc-volumes'].forEach(function (id) {
+        if (!map.getLayer(id)) return;
+        if (base > 0.5) {
+          map.setPaintProperty(id, 'fill-extrusion-base',
+            ['+', base, ['coalesce', ['get', 'base'], 0]]);
+          map.setPaintProperty(id, 'fill-extrusion-height',
+            ['+', base, ['coalesce', ['get', 'height'], 0]]);
+        } else {
+          map.setPaintProperty(id, 'fill-extrusion-base', ['coalesce', ['get', 'base'], 0]);
+          map.setPaintProperty(id, 'fill-extrusion-height', ['coalesce', ['get', 'height'], 0]);
+        }
+      });
+      if (map.getLayer('msc-label')) {
+        map.setLayoutProperty('msc-label', 'text-offset', base > 0.5 ? [0, -2.5] : [0, -1.2]);
+      }
+    }
+
+    /* 分拆時淡化平面填色／道路線 */
+    var flatIds = [
+      'park', 'landcover_wood', 'landcover_grass', 'landcover_scrub',
+      'landcover_sand', 'landcover_rock', 'landcover_wetland',
+      'landuse_residential', 'landuse_commercial', 'landuse_industrial',
+      'aeroway_fill',
+      'water_sea', 'water_river', 'water_canal', 'water_lake', 'water_generic'
+    ];
+    flatIds.forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      setLayerOpacity(map, id, on ? 0.05 : 1);
+    });
+    var streetIds = LAYER_GROUPS.streets || collectStreetLayerIds(map);
+    streetIds.forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      setLayerOpacity(map, id, on ? 0.08 : 1);
+    });
+
+    if (_stackAnim) cancelAnimationFrame(_stackAnim);
+    var t0 = performance.now();
+    function ease(u) {
+      return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    }
+    function tick(now) {
+      var u = Math.min(1, (now - t0) / STACK_GAP_ANIM_MS);
+      var e = ease(u);
+      items.forEach(function (it) {
+        if (!map.getLayer(it.id)) return;
+        var b = it.fromBase + (it.toBase - it.fromBase) * e;
+        var h = it.fromTop + (it.toTop - it.fromTop) * e;
+        map.setPaintProperty(it.id, 'fill-extrusion-base', b);
+        map.setPaintProperty(it.id, 'fill-extrusion-height', h);
+      });
+      var bb = bBaseFrom + (bBaseTo - bBaseFrom) * e;
+      applyBuildingBase(bb);
+      if (u < 1) {
+        _stackAnim = requestAnimationFrame(tick);
+      } else {
+        _stackAnim = null;
+        if (!on) {
+          items.forEach(function (it) {
+            if (map.getLayer(it.id)) map.setLayoutProperty(it.id, 'visibility', 'none');
+          });
+          applyBuildingBase(0);
+        }
+      }
+    }
+    _stackAnim = requestAnimationFrame(tick);
+  }
+
+  function setDeconstruct(map, on) {
+    state.deconstruct = !!on;
+    document.getElementById('deconstructToggle').checked = state.deconstruct;
+    var btn = document.getElementById('deconstructBtn');
+    if (state.deconstruct) btn.classList.add('active'); else btn.classList.remove('active');
+    ensureDeconstructBoards(map);
+    if (state.deconstruct) refreshRoadBoard(map);
+    try {
+      setBoardStack(map, state.deconstruct);
+    } catch (err) {
+      console.warn('[地圖] 分拆圖層套用失敗：', err);
+    }
+    applyGroupFocus(map);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 澳門科學館立體                                                      */
+  /* ------------------------------------------------------------------ */
+  function addMacaoScienceCenter(map) {
+    map.addSource('msc-volumes', {
+      type: 'geojson',
+      data: 'data/msc-volumes.geojson'
+    });
+
+    map.addLayer({
+      id: 'msc-podium',
+      type: 'fill-extrusion',
+      source: 'msc-volumes',
+      filter: ['==', ['get', 'part'], 'podium'],
+      paint: {
+        'fill-extrusion-color': '#C9C3B6',
+        'fill-extrusion-opacity': 0.75,
+        'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-height': ['get', 'height']
+      }
+    });
+
+    map.addLayer({
+      id: 'msc-volumes',
+      type: 'fill-extrusion',
+      source: 'msc-volumes',
+      filter: ['!=', ['get', 'part'], 'podium'],
+      paint: {
+        'fill-extrusion-color': [
+          'match', ['get', 'part'],
+          'exhibition_cone', '#E6D9B8',
+          'exhibition_cap', '#F3EBD2',
+          'planetarium', '#A8B88A',
+          'planetarium_dome', '#8A9A6A',
+          'multipurpose', '#C9A86B',
+          '#D8D2C4'
+        ],
+        'fill-extrusion-opacity': 0.96,
+        'fill-extrusion-base': ['get', 'base'],
+        'fill-extrusion-height': ['get', 'height']
+      }
+    });
+
+    map.addLayer({
+      id: 'msc-label',
+      type: 'symbol',
+      source: 'msc-volumes',
+      filter: ['all', ['==', ['get', 'part'], 'exhibition_cone'], ['==', ['get', 'level'], 0]],
+      layout: {
+        'text-field': '澳門科學館',
+        'text-size': 13,
+        'text-font': ['Noto Sans Regular'],
+        'text-offset': [0, -1.2],
+        'text-anchor': 'bottom',
+        'text-allow-overlap': true
+      },
+      paint: {
+        'text-color': P.label,
+        'text-halo-color': P.land,
+        'text-halo-width': 1.4
+      }
+    });
+
+    /* 遮蔽 OSM 扁平 building／building-3d（同座跡印） */
+    hideOsmScienceCenterFlat(map);
+  }
+
+  function hideOsmScienceCenterFlat(map) {
+    var nameban = [
+      '澳門科學館', 'Macau Science Centre', 'Macao Science Center',
+      'Macau Science Center', 'Macao Science Centre'
+    ];
+    function andNotName(existing) {
+      var notName = ['!', ['in', ['downcase', ['coalesce', ['get', 'name'], '']],
+        ['literal', nameban.map(function (s) { return s.toLowerCase(); })]]];
+      /* OpenMapTiles 亦可能用 name_en */
+      var notEn = ['!', ['in', ['downcase', ['coalesce', ['get', 'name_en'], '']],
+        ['literal', ['macau science centre', 'macao science center', 'macau science center', 'macao science centre']]]];
+      var excl = ['all', notName, notEn];
+      if (!existing || existing.length === 0) return excl;
+      return ['all', existing, excl];
+    }
+
+    ['building', 'building-3d'].forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      var prev = map.getFilter(id);
+      try {
+        map.setFilter(id, andNotName(prev));
+      } catch (e) {
+        console.warn('[地圖] 無法過濾科學館扁平建築：', e);
+      }
+    });
+
+    /* 再加一層同範圍的透明「挖空」不需要；若瓦片無名，扁平塊可能仍在。
+       以 podium＋volumes 蓋上去；0 高扁平仍可能露邊，故把視窗附近
+       building-3d 以幾何近似再濾一次做唔到，改為接受少量殘邊並喺筆記說明。 */
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* 啟動                                                                */
+  /* ------------------------------------------------------------------ */
+  function fatal(message) {
+    var el = document.getElementById('fatal');
+    el.textContent = message;
+    el.hidden = false;
+    document.getElementById('loading').hidden = true;
+  }
+
   function start() {
     if (!window.maplibregl) {
       fatal('未能載入 MapLibre GL JS，請檢查網絡連線後重新整理頁面。');
@@ -417,18 +994,20 @@
     });
     window.MAP = map;
 
-    /* 歸屬說明：內容精確，固定顯示 */
     document.getElementById('attribution').textContent = ATTRIBUTION;
 
     map.on('load', function () {
       document.getElementById('loading').hidden = true;
+      LAYER_GROUPS.streets = collectStreetLayerIds(map);
+      addMacaoScienceCenter(map);
+      ensureDeconstructBoards(map);
+      /* 等瓦片到位再建道路板 */
+      map.once('idle', function () { refreshRoadBoard(map); });
     });
     map.on('error', function (e) {
-      /* 單一瓦片載入失敗不應令整張地圖空白，只記錄於主控台 */
       if (e && e.error) console.warn('[地圖] 載入提示：', e.error.message || e.error);
     });
 
-    /* 控制項（繁體中文） */
     document.getElementById('zoomIn').addEventListener('click', function () { map.zoomIn(); });
     document.getElementById('zoomOut').addEventListener('click', function () { map.zoomOut(); });
     document.getElementById('reset').addEventListener('click', function () {
@@ -468,6 +1047,25 @@
       legend.hidden = !this.checked;
     });
     buildLegend();
+
+    /* 圖層組 */
+    var chips = document.querySelectorAll('.atlas-bar .chip');
+    chips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        chips.forEach(function (c) { c.classList.remove('active'); });
+        chip.classList.add('active');
+        state.group = chip.getAttribute('data-group') || 'all';
+        applyGroupFocus(map);
+      });
+    });
+
+    function toggleDeconstruct() {
+      setDeconstruct(map, !state.deconstruct);
+    }
+    document.getElementById('deconstructBtn').addEventListener('click', toggleDeconstruct);
+    document.getElementById('deconstructToggle').addEventListener('change', function () {
+      setDeconstruct(map, this.checked);
+    });
   }
 
   if (document.readyState === 'loading') {

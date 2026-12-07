@@ -4,6 +4,11 @@
 
 線上頁面：<https://wayneleong-byte.github.io/macao-map/>
 
+## 圖層組與科學館
+
+- **圖層組 pill** 與 **分拆圖層**（Deconstruct）：底部可切換圖層組，並把圖層垂直拆開檢視。
+- **自訂澳門科學館立體**：展覽館圓錐高 57 米，依據澳門土地工務局（DSOP）；天文館與會議廳高度為估計值。建築足跡來自 OpenStreetMap（ODbL）。
+
 ## 歸屬
 
 OpenFreeMap © OpenMapTiles Data from OpenStreetMap
