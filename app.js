@@ -840,19 +840,30 @@
   }
 
   function setDeconstruct(map, on) {
+    /* 第二輪：進入工作室舞台（studio.js），唔再原地抬高海港地圖 */
     state.deconstruct = !!on;
-    document.getElementById('deconstructToggle').checked = state.deconstruct;
-    var btn = document.getElementById('deconstructBtn');
-    if (state.deconstruct) btn.classList.add('active'); else btn.classList.remove('active');
-    ensureDeconstructBoards(map);
-    if (state.deconstruct) refreshRoadBoard(map);
-    try {
-      setBoardStack(map, state.deconstruct);
-    } catch (err) {
-      console.warn('[地圖] 分拆圖層套用失敗：', err);
+    if (!window.MapStudio) {
+      console.warn('[地圖] studio.js 未載入');
+      return;
     }
-    applyGroupFocus(map);
+    if (state.deconstruct) {
+      /* 若舊嘅原地擠出板仍可見，先關掉 */
+      try { setBoardStack(map, false); } catch (e) {}
+      MapStudio.enter(map);
+    } else {
+      MapStudio.exit();
+      applyGroupFocus(map);
+    }
   }
+
+  window.MAP_STUDIO_ON_EXIT = function () {
+    state.deconstruct = false;
+    document.getElementById('deconstructToggle').checked = false;
+    document.getElementById('deconstructBtn').classList.remove('active');
+    applyGroupFocus(mapRef || window.MAP);
+  };
+
+  var mapRef = null;
 
   /* ------------------------------------------------------------------ */
   /* 澳門科學館立體                                                      */
@@ -993,6 +1004,8 @@
       maxZoom: 19
     });
     window.MAP = map;
+    mapRef = map;
+    if (window.MapStudio) MapStudio.bindUi(map);
 
     document.getElementById('attribution').textContent = ATTRIBUTION;
 
@@ -1000,9 +1013,7 @@
       document.getElementById('loading').hidden = true;
       LAYER_GROUPS.streets = collectStreetLayerIds(map);
       addMacaoScienceCenter(map);
-      ensureDeconstructBoards(map);
-      /* 等瓦片到位再建道路板 */
-      map.once('idle', function () { refreshRoadBoard(map); });
+      /* 舊原地分拆板保留函式但唔自動啟用；工作室舞台由 studio.js 負責 */
     });
     map.on('error', function (e) {
       if (e && e.error) console.warn('[地圖] 載入提示：', e.error.message || e.error);
