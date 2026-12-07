@@ -3,360 +3,141 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>澳門 · MACAO｜第一版互動地圖</title>
-  <link rel="stylesheet"
-        href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css"
-        onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'">
-  <style>
-    :root {
-      --land: #F2EEE5;
-      --ink: #1A1A1A;
-      --sea: #438594;
-      --glow: #52B5BE;
-      --hair: rgba(26, 26, 26, .16);
-      --studio-bg0: #f4f2ef;
-      --studio-bg1: #e8ecef;
-    }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
-    body {
-      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei",
-                   "Source Han Sans TC", "Heiti TC", sans-serif;
-      color: var(--ink);
-      background: var(--land);
-      -webkit-font-smoothing: antialiased;
-    }
-    #map { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-    .card {
-      position: absolute;
-      background: rgba(242, 238, 229, .94);
-      border: 1px solid var(--hair);
-      border-radius: 10px;
-      box-shadow: 0 6px 22px rgba(26, 26, 26, .12);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-    }
-
-    .title-card { top: 18px; left: 18px; padding: 14px 20px 13px; min-width: 190px; z-index: 4; }
-    .title-zh { font-size: 26px; font-weight: 700; letter-spacing: .18em; line-height: 1.1; }
-    .title-en { font-size: 12px; letter-spacing: .34em; color: #57534C; margin-top: 3px; }
-    .title-sub {
-      font-size: 11px; color: #57534C; margin-top: 9px;
-      padding-top: 8px; border-top: 1px solid var(--hair); line-height: 1.5;
-    }
-
-    .controls { top: 18px; right: 18px; width: 218px; padding: 14px 15px 15px; z-index: 4; }
-    .controls h2 {
-      margin: 0 0 11px; font-size: 13px; font-weight: 700; letter-spacing: .08em;
-    }
-    .row { display: flex; gap: 8px; }
-    button {
-      font: inherit; font-size: 12px; color: var(--ink); cursor: pointer;
-      background: rgba(255, 255, 255, .55);
-      border: 1px solid var(--hair); border-radius: 6px;
-      padding: 7px 10px; transition: background .15s, border-color .15s;
-    }
-    button:hover { background: #fff; border-color: var(--sea); }
-    button:active { background: #D3ECEA; }
-    button.active {
-      background: #D3ECEA;
-      border-color: var(--sea);
-      font-weight: 700;
-    }
-    .row button { flex: 1; }
-    .wide { display: block; width: 100%; margin-top: 8px; }
-    .slider-row { margin-top: 13px; }
-    .slider-row label {
-      display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px;
-    }
-    .slider-row span { color: var(--sea); font-weight: 700; }
-    input[type="range"] { width: 100%; accent-color: var(--sea); cursor: pointer; }
-    .check {
-      display: flex; align-items: center; gap: 7px;
-      font-size: 12px; margin-top: 11px; cursor: pointer;
-    }
-    input[type="checkbox"] { accent-color: var(--sea); cursor: pointer; }
-
-    .legend { bottom: 118px; left: 18px; width: 210px; max-height: 42vh; padding: 12px 14px; overflow: auto; z-index: 4; }
-    .legend h2 { margin: 0 0 9px; font-size: 12px; letter-spacing: .08em; }
-    .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
-    .legend-row { display: flex; align-items: center; gap: 7px; font-size: 11px; }
-    .sw {
-      flex: 0 0 14px; width: 14px; height: 14px; border-radius: 3px;
-      border: 2px solid var(--hair); position: relative; display: inline-block;
-    }
-    .sw.line { background: transparent; border-color: transparent; }
-    .sw.line::after {
-      content: ""; position: absolute; left: -2px; right: -2px; top: 4px;
-      height: 4px; border-radius: 2px; background: var(--line, var(--ink));
-    }
-
-    .hint {
-      position: absolute; bottom: 96px; left: 18px; z-index: 4;
-      font-size: 11px; color: #45413B;
-      background: rgba(242, 238, 229, .82); border-radius: 5px;
-      padding: 5px 9px;
-    }
-    #attribution {
-      position: absolute; right: 10px; bottom: 10px; z-index: 8;
-      font-size: 11px; color: var(--ink);
-      background: rgba(242, 238, 229, .92);
-      border: 1px solid var(--hair); border-radius: 4px;
-      padding: 5px 9px; line-height: 1.3;
-    }
-
-    .atlas-bar {
-      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
-      z-index: 6; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-      justify-content: center; max-width: calc(100vw - 24px);
-      padding: 8px 10px; border-radius: 999px;
-    }
-    .atlas-bar .chip {
-      display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 11px; border-radius: 999px; font-size: 12px;
-      border: 1px solid var(--hair); background: rgba(255,255,255,.55);
-      cursor: pointer; white-space: nowrap;
-    }
-    .atlas-bar .chip:hover { background: #fff; border-color: var(--sea); }
-    .atlas-bar .chip.active {
-      background: #D3ECEA; border-color: var(--sea); font-weight: 700;
-    }
-    .atlas-bar .dot {
-      width: 8px; height: 8px; border-radius: 50%; background: var(--dot, #98938B);
-      box-shadow: 0 0 0 1px rgba(26,26,26,.12);
-    }
-    .atlas-bar .deconstruct-btn {
-      margin-left: 4px; padding: 6px 12px; border-radius: 999px;
-      font-weight: 700; letter-spacing: .04em;
-    }
-    .atlas-bar .deconstruct-btn.active {
-      background: #1A1A1A; color: #F2EEE5; border-color: #1A1A1A;
-    }
-
-    /* —— 分拆工作室舞台 —— */
-    #studio {
-      position: absolute; inset: 0; z-index: 7;
-      display: flex; flex-direction: column;
-      pointer-events: none;
-    }
-    #studio.is-on { pointer-events: auto; }
-    #studio:not(.is-on) { visibility: hidden; }
-    .studio-bg {
-      position: absolute; inset: 0;
-      background:
-        radial-gradient(120% 80% at 50% 0%, #fff 0%, transparent 55%),
-        linear-gradient(165deg, var(--studio-bg0), var(--studio-bg1) 55%, #dfe5ea);
-    }
-    .studio-top {
-      position: relative; z-index: 2;
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 14px 18px; gap: 12px;
-    }
-    .studio-top .back-btn, .studio-top .status-pill {
-      pointer-events: auto;
-      border-radius: 999px; padding: 8px 14px; font-size: 12px;
-      background: rgba(242,238,229,.95); border: 1px solid var(--hair);
-      box-shadow: 0 4px 16px rgba(26,26,26,.08);
-    }
-    .studio-top .status-pill { color: #57534C; }
-    .studio-viewport {
-      position: relative; z-index: 1; flex: 1; min-height: 0;
-      perspective: 1400px; overflow: hidden;
-      cursor: grab;
-    }
-    .studio-viewport.is-dragging { cursor: grabbing; }
-    .studio-world {
-      position: absolute; left: 50%; top: 48%;
-      width: 0; height: 0;
-      transform-style: preserve-3d;
-      transform: rotateX(58deg) rotateZ(-28deg) scale(0.92);
-      transition: transform .55s cubic-bezier(.22,.61,.36,1);
-    }
-    .plate {
-      position: absolute; left: 0; top: 0;
-      width: var(--plate-w, 520px); height: var(--plate-h, 360px);
-      margin-left: calc(var(--plate-w, 520px) / -2);
-      margin-top: calc(var(--plate-h, 360px) / -2);
-      border-radius: 18px;
-      background: rgba(255,255,255,.42);
-      box-shadow:
-        0 18px 40px rgba(40, 48, 60, .18),
-        0 2px 0 rgba(255,255,255,.55) inset;
-      border: 1px solid rgba(255,255,255,.55);
-      overflow: hidden;
-      transform-style: preserve-3d;
-      transition: transform .65s cubic-bezier(.22,.61,.36,1), opacity .4s;
-      backdrop-filter: blur(1.5px);
-    }
-    .plate canvas {
-      display: block; width: 100%; height: 100%;
-      border-radius: 18px;
-    }
-    .plate .plate-frost {
-      position: absolute; inset: 0; border-radius: 18px; pointer-events: none;
-      background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,.05));
-    }
-    .plate .plate-empty {
-      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-      font-size: 13px; color: #7a756c; letter-spacing: .04em;
-      pointer-events: none;
-    }
-    .plate-label {
-      position: absolute; right: -8px; top: 50%;
-      transform: translate(100%, -50%);
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 6px 11px; border-radius: 999px;
-      background: rgba(255,255,255,.94); border: 1px solid rgba(26,26,26,.08);
-      box-shadow: 0 4px 14px rgba(26,26,26,.1);
-      font-size: 12px; white-space: nowrap; color: #1A1A1A;
-      pointer-events: none;
-    }
-    .plate-label .dot {
-      width: 8px; height: 8px; border-radius: 50%;
-      background: var(--dot); box-shadow: 0 0 0 1px rgba(0,0,0,.08);
-    }
-    .plate-label .num { color: #7a756c; font-variant-numeric: tabular-nums; }
-
-    /* 展開六層：改為平面 2×3，唔用 3D world */
-    #studio.layout-unfold .studio-viewport { perspective: none; overflow: auto; }
-    #studio.layout-unfold .studio-world {
-      position: absolute; left: 50%; top: 50%;
-      width: min(1080px, 94vw); height: auto;
-      margin: 0; transform: translate(-50%, -50%) !important;
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
-      padding: 12px;
-    }
-    #studio.layout-unfold .plate {
-      position: relative; left: auto; top: auto; margin: 0;
-      width: 100%; height: auto; aspect-ratio: 4 / 3;
-      transform: none !important;
-    }
-    #studio.layout-unfold .plate-label {
-      right: auto; left: 12px; top: auto; bottom: 12px;
-      transform: none;
-    }
-
-    .studio-dock {
-      position: relative; z-index: 2;
-      align-self: center; margin-bottom: 16px;
-      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
-      padding: 8px 10px; border-radius: 999px;
-      background: rgba(242, 238, 229, .94);
-      border: 1px solid var(--hair);
-      box-shadow: 0 6px 22px rgba(26,26,26,.12);
-      pointer-events: auto;
-    }
-    .studio-dock button {
-      border-radius: 999px; padding: 7px 12px;
-    }
-    .studio-dock button.active {
-      background: #1A1A1A; color: #F2EEE5; border-color: #1A1A1A;
-    }
-    body.studio-mode .title-card,
-    body.studio-mode .controls,
-    body.studio-mode .legend,
-    body.studio-mode .hint,
-    body.studio-mode .atlas-bar { visibility: hidden; }
-    body.studio-mode #map { filter: blur(10px) saturate(.7); opacity: .18; }
-
-    #loading, #fatal {
-      position: absolute; z-index: 20; left: 50%; top: 50%;
-      transform: translate(-50%, -50%);
-      padding: 14px 22px; border-radius: 8px;
-      background: rgba(242, 238, 229, .96);
-      border: 1px solid var(--hair);
-      box-shadow: 0 6px 22px rgba(26, 26, 26, .12);
-      font-size: 13px; text-align: center; max-width: 80vw;
-    }
-    #fatal { color: #8a3b2e; }
-
-    @media (max-width: 640px) {
-      .title-card { top: 10px; left: 10px; padding: 10px 14px; min-width: 0; }
-      .title-zh { font-size: 20px; }
-      .controls { top: 10px; right: 10px; width: 168px; padding: 10px 11px; }
-      .legend { left: 10px; bottom: 130px; width: 176px; }
-      .hint { left: 10px; bottom: 112px; font-size: 10px; }
-      .atlas-bar { bottom: 12px; border-radius: 16px; padding: 8px; }
-      .plate { --plate-w: 300px; --plate-h: 210px; }
-      #studio.layout-unfold .studio-world {
-        grid-template-columns: 1fr; width: 92vw;
-      }
-    }
-  </style>
+  <meta name="theme-color" content="#152a2b">
+  <meta name="description" content="地景工房：探索城市的六種構成，選擇地圖風格，分拆、旋轉並下載高清地景。">
+  <title>地景工房 TERRAIN ATELIER</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css'">
+  <link rel="stylesheet" href="atelier.css">
 </head>
-<body>
+<body class="home-mode" data-map-style="classic" data-light="day" data-weather="clear">
+  <svg class="svg-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="m3 7 9-5 9 5-9 5Z M3 12l9 5 9-5 M3 17l9 5 9-5"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4m6-6-6 6 6 6"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+      <symbol id="i-dusk" viewBox="0 0 24 24"><path d="M3 17h18M5 21h14M7 17a5 5 0 0 1 10 0M12 3v4M3 9l3 3m12 0 3-3"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+      <symbol id="i-mist" viewBox="0 0 24 24"><path d="M4 6h16M2 10h17M6 14h16M3 18h15"/></symbol>
+      <symbol id="i-rain" viewBox="0 0 24 24"><path d="M6 14a4 4 0 1 1 1-8 5 5 0 0 1 10 0 4 4 0 0 1 1 8M7 17l-1 3m6-3-1 3m6-3-1 3"/></symbol>
+      <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4m12 14-1-4 4-1M3 14l4 1-1 4m12-14-1 4 4 1"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2 8M3 3v7h7"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+      <symbol id="i-spin" viewBox="0 0 24 24"><path d="M4 8a9 9 0 0 1 16 0m-4 0h4V4M20 16a9 9 0 0 1-16 0m4 0H4v4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></symbol>
+      <symbol id="mini-map" viewBox="0 0 120 54"><path class="sample-water" d="M78-8c-20 16 5 26-13 39S51 47 51 60h78V-8Z"/><path class="sample-park" d="m3 5 22-2 10 12-9 10-24-6ZM27 34l18-6 12 14-7 11-24-5Z"/><g class="sample-streets"><path d="m-5 28 74-10M12-6l6 67M45-4 30 62M-3 44l62-9M-8 11l84 29M60-4 41 61M0 2l78 52"/></g><g class="sample-blocks"><path d="m21 6 9-1 4 7-10 3Zm19 13 9 3-4 6-8-3ZM21 32l7-2-2 9-6 1ZM51 5l6 3-2 9-7-2Z"/></g></symbol>
+    </defs>
+  </svg>
 
-  <div id="map"></div>
+  <div id="map" aria-label="互動城市地圖"></div>
+  <div id="mapTexture" aria-hidden="true"></div>
+  <canvas id="weatherCanvas" aria-hidden="true"></canvas>
 
-  <div id="loading">載入地圖中…</div>
-  <div id="fatal" hidden></div>
+  <main id="mapShell" class="map-shell" inert>
+    <header class="map-header surface">
+      <button id="openHome" class="brand brand-button" type="button" aria-label="地景工房，返回首頁"><svg class="brand-mark"><use href="#i-layers"/></svg><span><strong>地景工房</strong><small>TERRAIN ATELIER</small></span></button>
+      <div class="search-wrap">
+        <form id="citySearchForm" class="search-form" role="search">
+          <label class="sr-only" for="citySearch">以英文城市名搜尋</label>
+          <svg class="icon"><use href="#i-search"/></svg>
+          <input id="citySearch" type="search" placeholder="探索一座城市，例如 Tokyo" autocomplete="off" spellcheck="false" aria-controls="searchResults">
+          <button id="searchSubmit" type="submit" aria-label="搜尋城市"><svg class="icon"><use href="#i-arrow"/></svg></button>
+        </form>
+        <div id="searchResults" class="search-results surface" hidden></div>
+        <div id="searchStatus" class="search-status" role="status" aria-live="polite"></div>
+      </div>
+      <div class="header-place"><span class="live-dot"></span><span id="currentPlace">澳門科學館</span></div>
+      <button id="panelToggle" class="icon-button panel-toggle" type="button" aria-label="開關製圖工具" aria-controls="designPanel" aria-expanded="true"><svg class="icon"><use href="#i-settings"/></svg></button>
+    </header>
 
-  <header class="card title-card">
-    <div class="title-zh">澳門</div>
-    <div class="title-en">MACAO</div>
-    <div class="title-sub">第一版互動地圖 · OpenFreeMap 矢量瓦片</div>
-  </header>
+    <aside id="designPanel" class="design-panel surface" aria-label="製圖工具">
+      <div class="panel-heading"><span class="eyebrow">YOUR POINT OF VIEW</span><h1>你的地景，你的視角。</h1></div>
+      <section class="control-section">
+        <div class="section-heading"><h2>地圖風格</h2><span>MAP STYLE</span></div>
+        <div class="style-options">
+          <button type="button" class="style-option classic active" data-map-style="classic" aria-pressed="true"><svg viewBox="0 0 120 54"><use href="#mini-map"/></svg><span>經典地景</span><span class="selected-mark">✓</span></button>
+          <button type="button" class="style-option antique" data-map-style="antique" aria-pressed="false"><svg viewBox="0 0 120 54"><use href="#mini-map"/></svg><span>古典輿圖</span><span class="selected-mark">✓</span></button>
+          <button type="button" class="style-option oil" data-map-style="oil" aria-pressed="false"><svg viewBox="0 0 120 54"><use href="#mini-map"/></svg><span>油畫地景</span><span class="selected-mark">✓</span></button>
+          <button type="button" class="style-option blueprint" data-map-style="blueprint" aria-pressed="false"><svg viewBox="0 0 120 54"><use href="#mini-map"/></svg><span>工程藍圖</span><span class="selected-mark">✓</span></button>
+          <button type="button" class="style-option mono" data-map-style="mono" aria-pressed="false"><svg viewBox="0 0 120 54"><use href="#mini-map"/></svg><span>墨色留白</span><span class="selected-mark">✓</span></button>
+        </div>
+        <p id="appearanceCaption" class="control-note">柔和原色，閱讀城市的日常紋理。</p>
+      </section>
+      <section class="control-section">
+        <div class="section-heading"><h2>光與時間</h2><span>LIGHT</span></div>
+        <div class="segmented light-options">
+          <button type="button" data-light="day" class="active" aria-pressed="true"><svg class="icon"><use href="#i-sun"/></svg>白晝</button>
+          <button type="button" data-light="dusk" aria-pressed="false"><svg class="icon"><use href="#i-dusk"/></svg>黃昏</button>
+          <button type="button" data-light="night" aria-pressed="false"><svg class="icon"><use href="#i-moon"/></svg>夜晚</button>
+        </div>
+      </section>
+      <section class="control-section">
+        <div class="section-heading"><h2>自然氛圍</h2><span>ATMOSPHERE</span></div>
+        <div class="weather-options">
+          <button type="button" data-weather="clear" class="active" aria-pressed="true"><svg class="icon"><use href="#i-sun"/></svg><span>晴朗</span></button>
+          <button type="button" data-weather="mist" aria-pressed="false"><svg class="icon"><use href="#i-mist"/></svg><span>薄霧</span></button>
+          <button type="button" data-weather="rain" aria-pressed="false"><svg class="icon"><use href="#i-rain"/></svg><span>細雨</span></button>
+          <button type="button" data-weather="snow" aria-pressed="false"><svg class="icon"><use href="#i-snow"/></svg><span>飄雪</span></button>
+        </div>
+        <p class="control-note">自由設定視覺氛圍，非即時天氣。</p>
+      </section>
+      <section class="control-section view-options">
+        <label for="pitch" class="slider-label">俯仰視角 <span id="pitchValue">45°</span></label>
+        <input type="range" id="pitch" min="0" max="70" step="1" value="45">
+        <div class="toggle-row"><label class="check"><input type="checkbox" id="poiToggle"><span>地標名稱</span></label><label class="check"><input type="checkbox" id="legendToggle"><span>圖例</span></label></div>
+        <label class="sr-only"><input type="checkbox" id="deconstructToggle" tabindex="-1">分拆圖層</label>
+      </section>
+      <div class="panel-foot"><svg class="icon"><use href="#i-compass"/></svg><span id="coordinates">22.1861° N · 113.5569° E</span></div>
+    </aside>
 
-  <section class="card controls" aria-label="地圖控制">
-    <h2>地圖控制</h2>
-    <div class="row">
-      <button id="zoomIn" type="button">＋ 放大</button>
-      <button id="zoomOut" type="button">－ 縮小</button>
+    <section class="legend surface" id="legend" aria-label="圖例" hidden><h2>地景色譜</h2><div class="legend-grid" id="legend-body"></div></section>
+    <div class="map-navigation surface" aria-label="視角控制">
+      <button id="zoomIn" type="button" aria-label="放大地圖">＋</button><button id="zoomOut" type="button" aria-label="縮小地圖">−</button><span class="nav-rule"></span><button id="reset" type="button" aria-label="返回澳門科學館"><svg class="icon"><use href="#i-reset"/></svg></button><button id="north" type="button" aria-label="地圖朝北"><span id="northNeedle">↑</span><small>N</small></button>
     </div>
-    <button id="reset" class="wide" type="button">重置視角</button>
-    <div class="slider-row">
-      <label for="pitch">俯仰角 <span id="pitchValue">35°</span></label>
-      <input type="range" id="pitch" min="0" max="70" step="1" value="35">
-    </div>
-    <label class="check"><input type="checkbox" id="poiToggle"> 顯示地標（POI）</label>
-    <label class="check"><input type="checkbox" id="legendToggle"> 顯示圖例</label>
-    <label class="check"><input type="checkbox" id="deconstructToggle"> 分拆圖層</label>
-  </section>
-
-  <section class="card legend" id="legend" aria-label="圖例" hidden>
-    <h2>圖例</h2>
-    <div class="legend-grid" id="legend-body"></div>
-  </section>
-
-  <div class="hint">拖曳平移 · 滾輪縮放 · 右鍵拖曳調整俯仰及方位</div>
-
-  <nav class="card atlas-bar" aria-label="圖層組">
-    <button type="button" class="chip active" data-group="all"><span class="dot" style="--dot:#F2EEE5;background:#fff;border:1px solid #98938B"></span>全部</button>
-    <button type="button" class="chip" data-group="terrain"><span class="dot" style="--dot:#B8B2A6;background:#B8B2A6"></span>地形</button>
-    <button type="button" class="chip" data-group="water"><span class="dot" style="--dot:#438594;background:#D3ECEA"></span>水體</button>
-    <button type="button" class="chip" data-group="green"><span class="dot" style="--dot:#68764C;background:#B8BE9D"></span>綠地</button>
-    <button type="button" class="chip" data-group="zones"><span class="dot" style="--dot:#A8854A;background:#C9A86B"></span>區域</button>
-    <button type="button" class="chip" data-group="buildings"><span class="dot" style="--dot:#9A9488;background:#D8D2C4"></span>建築</button>
-    <button type="button" class="chip" data-group="streets"><span class="dot" style="--dot:#1F1D1A;background:#37332F"></span>道路</button>
-    <button type="button" class="deconstruct-btn" id="deconstructBtn">分拆圖層</button>
-  </nav>
-
-  <!-- 分拆工作室（自製；唔抄第三方文案／布局細節） -->
-  <div id="studio" aria-hidden="true">
-    <div class="studio-bg"></div>
-    <div class="studio-top">
-      <button type="button" class="back-btn" id="studioBack">← 返回地圖</button>
-      <div class="status-pill" id="studioStatus">拖曳旋轉視角 · 滾輪縮放 · 可切換三種排版</div>
-    </div>
-    <div class="studio-viewport" id="studioViewport">
-      <div class="studio-world" id="studioWorld"></div>
-    </div>
-    <nav class="studio-dock" aria-label="分拆排版">
-      <button type="button" data-layout="stack" class="active">立體疊板</button>
-      <button type="button" data-layout="cascade">斜向梯級</button>
-      <button type="button" data-layout="unfold">展開六層</button>
+    <div class="map-caption"><span class="eyebrow">A DIFFERENT WAY TO SEE</span><p>從一座城市，看見每一層地景。</p></div>
+    <nav class="atlas-bar surface" aria-label="圖層組">
+      <div class="layer-chips"><button type="button" class="chip active" data-group="all" aria-pressed="true">全部</button><button type="button" class="chip" data-group="terrain" aria-pressed="false"><i style="--dot:#b9ad92"></i>地形</button><button type="button" class="chip" data-group="water" aria-pressed="false"><i style="--dot:#5d9397"></i>水體</button><button type="button" class="chip" data-group="green" aria-pressed="false"><i style="--dot:#92a37a"></i>綠地</button><button type="button" class="chip" data-group="zones" aria-pressed="false"><i style="--dot:#b4946a"></i>區域</button><button type="button" class="chip" data-group="buildings" aria-pressed="false"><i style="--dot:#7d7d76"></i>建築</button><button type="button" class="chip" data-group="streets" aria-pressed="false"><i style="--dot:#3d5958"></i>道路</button></div>
+      <button type="button" class="primary-button deconstruct-btn" id="deconstructBtn"><svg class="icon"><use href="#i-layers"/></svg>分拆圖層<svg class="icon arrow-icon"><use href="#i-arrow"/></svg></button>
     </nav>
-  </div>
+    <div class="map-hint">拖曳平移 · 滾輪縮放 · 右鍵旋轉</div>
+  </main>
 
+  <section id="home" class="home" aria-label="地景工房首頁">
+    <header class="home-header"><a class="brand" href="#" aria-label="地景工房首頁"><svg class="brand-mark"><use href="#i-layers"/></svg><span><strong>地景工房</strong><small>TERRAIN ATELIER</small></span></a><span class="home-header-note">城市，不止一種看法。</span><button id="skipHome" type="button" class="home-skip">直接探索<svg class="icon"><use href="#i-arrow"/></svg></button></header>
+    <div class="home-content">
+      <div class="hero-copy"><div class="hero-eyebrow"><span class="live-dot"></span>AN INTERACTIVE CARTOGRAPHY STUDIO</div><h1>城市的另一面，<br>在每一<span class="outline-text">層</span>之間。</h1><p class="hero-description">將熟悉的街道、建築與水岸輕輕分開。<br>用你的視角，重新閱讀一座城市。</p><button id="enterMap" class="hero-cta" type="button">開啟地景探索<svg class="icon"><use href="#i-arrow"/></svg></button><div class="hero-meta"><span>全球城市</span><i></i><span>六層地景</span><i></i><span>高清創作</span></div></div>
+      <div class="hero-art"><div class="hero-orbit" aria-hidden="true"></div><canvas id="heroCanvas" aria-label="真實地圖資料繪製的六層城市分拆"></canvas><div class="hero-art-label"><span class="art-cross">＋</span><div><span class="eyebrow">THE ANATOMY OF A PLACE</span><p>拆開地景，看見關係。</p></div></div><span class="hero-axis" aria-hidden="true">Z<br>│<br>│<br>└── X</span></div>
+    </div>
+    <footer class="home-footer"><span class="hero-start"><svg class="icon"><use href="#i-pin"/></svg><span id="heroPlace">此刻，從澳門科學館出發</span></span><div class="hero-layer-key"><span><i style="--dot:#bdad8f"></i>地形</span><span><i style="--dot:#85b6b7"></i>水體</span><span><i style="--dot:#a6b594"></i>綠地</span><span><i style="--dot:#c7a372"></i>區域</span><span><i style="--dot:#bcb7aa"></i>建築</span><span><i style="--dot:#ece8db"></i>道路</span></div><span class="home-footer-label">EXPLORE · DECONSTRUCT · CREATE</span></footer>
+  </section>
+
+  <section id="studio" aria-hidden="true" aria-label="高清分拆工作室" inert>
+    <header class="studio-top surface"><button type="button" class="text-button" id="studioBack"><svg class="icon"><use href="#i-back"/></svg>返回地圖</button><div class="studio-title"><span class="eyebrow">TERRAIN ATELIER / LAYER STUDY</span><h1>城市，逐層展開。</h1></div><span class="resolution-tag">VECTOR → HD</span></header>
+    <div class="studio-viewport" id="studioViewport"><canvas id="studioCanvas" tabindex="0" aria-label="分拆圖層，可使用方向鍵旋轉，加減鍵縮放"></canvas></div>
+    <div class="studio-controls surface">
+      <div class="studio-control-group"><span class="eyebrow">構圖方式</span><nav class="studio-dock segmented" aria-label="分拆排版"><button type="button" data-layout="stack" class="active" aria-pressed="true">立體疊板</button><button type="button" data-layout="cascade" aria-pressed="false">斜向梯級</button><button type="button" data-layout="unfold" aria-pressed="false">展開六層</button></nav></div>
+      <div class="studio-control-group"><span class="eyebrow">裁切形狀</span><div class="segmented"><button type="button" data-shape="rectangle" class="active" aria-pressed="true"><span class="shape-icon rectangle"></span>矩形</button><button type="button" data-shape="circle" aria-pressed="false"><span class="shape-icon circle"></span>圓形</button></div></div>
+      <div class="studio-control-group gap-control"><label class="slider-label" for="studioGap">層間距 <span id="studioGapValue">68</span></label><input type="range" id="studioGap" min="32" max="110" step="1" value="68"></div>
+      <button id="studioSpin" type="button" class="spin-button" aria-pressed="true"><svg class="icon"><use href="#i-spin"/></svg>自動旋轉</button>
+      <div class="export-controls"><label class="sr-only" for="studioLayer">下載範圍</label><select id="studioLayer"><option value="all">整體構圖</option value="terrain">地形圖層</option><option value="water">水體圖層</option><option value="green">綠地圖層</option><option value="zones">區域圖層</option><option value="buildings">建築圖層</option><option value="streets">道路圖層</option></select><label class="sr-only" for="studioQuality">下載解像度</label><select id="studioQuality"><option value="3840">4K PNG</option><option value="2048">2K PNG</option></select><button id="studioExport" type="button" class="primary-button"><svg class="icon"><use href="#i-download"/></svg>下載</button></div>
+    </div>
+    <div id="studioStatus" role="status" aria-live="polite">正在準備高清圖層…</div>
+  </section>
+
+  <div id="loading" role="status"><span class="loading-dot"></span>正在讀取城市紋理…</div>
+  <div id="fatal" role="alert" hidden></div>
   <div id="attribution">OpenFreeMap © OpenMapTiles Data from OpenStreetMap</div>
-
-  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"
-          onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js'"></script>
+  <script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js'"></script>
   <script src="palette.js"></script>
   <script src="style.js"></script>
+  <script src="studio-core.js"></script>
   <script src="studio.js"></script>
+  <script src="appearance.js"></script>
+  <script src="search.js"></script>
+  <script src="atelier.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

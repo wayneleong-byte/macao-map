@@ -13,12 +13,11 @@
   var P = window.MAP_PALETTE;
   var SRC = 'openmaptiles';
 
-  /* 初始相機：數值必須精確使用指定值 */
   var INITIAL_VIEW = {
-    center: [113.55495697091533, 22.187275475472518],
+    center: [113.5569, 22.1861],
     zoom: 14.674781404588755,
     bearing: 0,
-    pitch: 35
+    pitch: 45
   };
   window.MAP_INITIAL_VIEW = INITIAL_VIEW;
 
@@ -333,34 +332,34 @@
   /* ------------------------------------------------------------------ */
   /* 圖例                                                                */
   /* ------------------------------------------------------------------ */
-  var LEGEND_ITEMS = [
-    { name: '陸地／背景', fill: P.land },
-    { name: '水體', fill: P.waterFill, stroke: P.seaStroke },
-    { name: '海岸光暈', stroke: P.coastglow },
-    { name: '公園', fill: P.park.fill, stroke: P.park.stroke },
-    { name: '森林', fill: P.forest.fill, stroke: P.forest.stroke },
-    { name: '草地', fill: P.grass.fill, stroke: P.grass.stroke },
-    { name: '海灘', fill: P.beach.fill, stroke: P.beach.stroke },
-    { name: '灌叢', fill: P.scrub.fill, stroke: P.scrub.stroke },
-    { name: '岩石', fill: P.rock.fill, stroke: P.rock.stroke },
-    { name: '商業', fill: P.commercial.fill, stroke: P.commercial.stroke },
-    { name: '工業', fill: P.industrial.fill, stroke: P.industrial.stroke },
-    { name: '機場', fill: P.airport.fill, stroke: P.airport.stroke },
-    { name: '山峰', fill: P.peak.fill, stroke: P.peak.stroke },
-    { name: '河線', stroke: P.riverline },
-    { name: '山脊', stroke: P.ridge },
-    { name: '鐵路', stroke: P.railway },
-    { name: '一般道路', stroke: P.road },
-    { name: '三級路', stroke: P.roadTertiary },
-    { name: '二級路', stroke: P.roadSecondary },
-    { name: '一級路', stroke: P.roadPrimary },
-    { name: '高速', stroke: P.roadMotorway },
-    { name: '標籤', stroke: P.label }
-  ];
-
   function buildLegend() {
     var box = document.getElementById('legend-body');
-    LEGEND_ITEMS.forEach(function (item) {
+    box.replaceChildren();
+    var items = [
+      { name: '陸地／背景', fill: P.land },
+      { name: '水體', fill: P.waterFill, stroke: P.seaStroke },
+      { name: '海岸光暈', stroke: P.coastglow },
+      { name: '公園', fill: P.park.fill, stroke: P.park.stroke },
+      { name: '森林', fill: P.forest.fill, stroke: P.forest.stroke },
+      { name: '草地', fill: P.grass.fill, stroke: P.grass.stroke },
+      { name: '海灘', fill: P.beach.fill, stroke: P.beach.stroke },
+      { name: '灌叢', fill: P.scrub.fill, stroke: P.scrub.stroke },
+      { name: '岩石', fill: P.rock.fill, stroke: P.rock.stroke },
+      { name: '商業', fill: P.commercial.fill, stroke: P.commercial.stroke },
+      { name: '工業', fill: P.industrial.fill, stroke: P.industrial.stroke },
+      { name: '機場', fill: P.airport.fill, stroke: P.airport.stroke },
+      { name: '山峰', fill: P.peak.fill, stroke: P.peak.stroke },
+      { name: '河線', stroke: P.riverline },
+      { name: '山脊', stroke: P.ridge },
+      { name: '鐵路', stroke: P.railway },
+      { name: '一般道路', stroke: P.road },
+      { name: '三級路', stroke: P.roadTertiary },
+      { name: '二級路', stroke: P.roadSecondary },
+      { name: '一級路', stroke: P.roadPrimary },
+      { name: '高速', stroke: P.roadMotorway },
+      { name: '標籤', stroke: P.label }
+    ];
+    items.forEach(function (item) {
       var row = document.createElement('div');
       row.className = 'legend-row';
       var sw = document.createElement('span');
@@ -847,8 +846,6 @@
       return;
     }
     if (state.deconstruct) {
-      /* 若舊嘅原地擠出板仍可見，先關掉 */
-      try { setBoardStack(map, false); } catch (e) {}
       MapStudio.enter(map);
     } else {
       MapStudio.exit();
@@ -1006,6 +1003,8 @@
     window.MAP = map;
     mapRef = map;
     if (window.MapStudio) MapStudio.bindUi(map);
+    AtelierUI.bind(map);
+    AtelierSearch.bind(map);
 
     document.getElementById('attribution').textContent = ATTRIBUTION;
 
@@ -1013,7 +1012,8 @@
       document.getElementById('loading').hidden = true;
       LAYER_GROUPS.streets = collectStreetLayerIds(map);
       addMacaoScienceCenter(map);
-      /* 舊原地分拆板保留函式但唔自動啟用；工作室舞台由 studio.js 負責 */
+      AtelierAppearance.bind(map);
+      AtelierUI.mapReady();
     });
     map.on('error', function (e) {
       if (e && e.error) console.warn('[地圖] 載入提示：', e.error.message || e.error);
@@ -1027,8 +1027,11 @@
         zoom: INITIAL_VIEW.zoom,
         bearing: INITIAL_VIEW.bearing,
         pitch: INITIAL_VIEW.pitch,
-        duration: 800
+        duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 800
       });
+      window.ATELIER_LOCATION = '澳門科學館';
+      document.getElementById('currentPlace').textContent = window.ATELIER_LOCATION;
+      document.dispatchEvent(new CustomEvent('atelier:location', { detail: { name: window.ATELIER_LOCATION } }));
       syncPitch(INITIAL_VIEW.pitch);
     });
 
@@ -1058,13 +1061,15 @@
       legend.hidden = !this.checked;
     });
     buildLegend();
+    document.addEventListener('atelier:appearance', buildLegend);
 
     /* 圖層組 */
     var chips = document.querySelectorAll('.atlas-bar .chip');
     chips.forEach(function (chip) {
       chip.addEventListener('click', function () {
-        chips.forEach(function (c) { c.classList.remove('active'); });
+        chips.forEach(function (c) { c.classList.remove('active'); c.setAttribute('aria-pressed', 'false'); });
         chip.classList.add('active');
+        chip.setAttribute('aria-pressed', 'true');
         state.group = chip.getAttribute('data-group') || 'all';
         applyGroupFocus(map);
       });
